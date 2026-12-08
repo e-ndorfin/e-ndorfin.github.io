@@ -2,13 +2,30 @@
 @tailwind components;
 @tailwind utilities;
 
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
+}
+
 @layer base {
-  :root {
+  html {
     color-scheme: light;
+    font-family: var(--site-font-sans, system-ui, sans-serif);
   }
 
   body {
     @apply bg-theme-bg text-theme-text antialiased;
+  }
+
+  :root header nav {
+    font-size: 15px;
+    line-height: var(--site-nav-leading);
+  }
+
+  :root header nav h2 {
+    font: inherit;
+    letter-spacing: inherit;
   }
 
   /* Minimalist Link Styling */
@@ -28,8 +45,45 @@
     color: #6F1D1B;
   }
 
-  /* Headers */
+  main, h1, h2, h3, h4, h5, h6 {
+    font-family: var(--site-font-serif, Georgia, serif);
+    font-variation-settings: var(--site-serif-variation, normal);
+  }
+
+  main {
+    font-size: var(--site-prose-size);
+    line-height: var(--site-prose-leading);
+    font-weight: 400;
+    font-variant-numeric: var(--site-prose-numerals);
+  }
+
+  main :is(p, li):not(.text-xs, .text-sm) {
+    line-height: var(--site-prose-leading);
+  }
+
+  article.prose {
+    max-width: var(--site-prose-width);
+    font-size: var(--site-prose-size);
+    line-height: var(--site-prose-leading);
+  }
+
+  article.prose p:not(:last-child) {
+    margin-bottom: var(--site-paragraph-gap);
+  }
+
+  main table {
+    font-family: var(--site-font-figure, var(--site-font-sans));
+    font-variation-settings: normal;
+  }
+
+  main :is(pre, code, kbd, samp), main .font-mono {
+    font-family: var(--site-font-mono);
+    font-variation-settings: normal;
+    font-variant-numeric: normal;
+  }
+
   h1, h2, h3, h4, h5, h6 {
     @apply text-theme-text font-bold tracking-tight;
+    font-synthesis-weight: none;
   }
 }

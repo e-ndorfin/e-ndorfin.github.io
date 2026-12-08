@@ -19,6 +19,8 @@ export type SelectedWorkProject = {
 	links: { label: string; href: string }[];
 };
 
+export const WIRECRAFT_GITHUB_URL = 'https://github.com/DORLR/WireCraft';
+
 export const selectedWorkProjects: SelectedWorkProject[] = [
 	{
 		id: 'wirecraft',
@@ -37,7 +39,10 @@ export const selectedWorkProjects: SelectedWorkProject[] = [
 			'Showed that combining simulated and real demonstrations improved physical-robot performance over training on real demonstrations alone.',
 		],
 		media: [{ label: 'Overview', type: 'image', src: '/images/wirecraft-preview.png' }],
-		links: [{ label: 'Read the paper ↗', href: 'https://arxiv.org/abs/2606.18097' }],
+		links: [
+			{ label: 'Read the paper ↗', href: 'https://arxiv.org/abs/2606.18097' },
+			{ label: 'GitHub ↗', href: WIRECRAFT_GITHUB_URL },
+		],
 	},
 	{
 		id: 'yonsei',

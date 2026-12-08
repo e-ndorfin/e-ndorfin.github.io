@@ -1,0 +1,114 @@
+@font-face {
+  font-family: "Iowan Old Style BT";
+  src: url("iowan-old-style.woff2") format("woff2");
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Iowan Old Style BT";
+  src: url("iowan-old-style-bold.woff2") format("woff2");
+  font-weight: 700;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Iowan Old Style BT";
+  src: url("iowan-old-style-italic.woff2") format("woff2");
+  font-style: italic;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "GT America";
+  src: url("gt-america.woff2") format("woff2");
+  font-feature-settings: "ss03";
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "GT America";
+  src: url("gt-america-medium.woff2") format("woff2");
+  font-weight: 500;
+  font-feature-settings: "ss03";
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "GT America";
+  src: url("gt-america-bold.woff2") format("woff2");
+  font-weight: 700;
+  font-feature-settings: "ss03";
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "GT America";
+  src: url("gt-america-italic.woff2") format("woff2");
+  font-style: italic;
+  font-feature-settings: "ss03";
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "GT America Mono";
+  src: url("gt-america-mono.woff2") format("woff2");
+  font-display: swap;
+}
+
+:root {
+  --site-font-serif: "Iowan Old Style BT", Georgia, serif;
+  --site-font-sans: "GT America", system-ui, sans-serif;
+  --site-font-mono: "GT America Mono", ui-monospace, monospace;
+  --site-prose-size: 17px;
+  --site-prose-leading: 1.6;
+  --site-prose-numerals: proportional-nums lining-nums;
+  --site-prose-width: 660px;
+  --site-paragraph-gap: 1.45rem;
+  --site-nav-leading: 1.6;
+}
+
+article.prose {
+  margin-inline: auto;
+}
+
+:root main :is(h1, h2, h3) {
+  line-height: 1.4;
+  letter-spacing: normal;
+}
+
+:root main h1 {
+  font-size: 1.875rem;
+  font-weight: 600;
+  text-wrap: balance;
+}
+
+:root main h2 {
+  font-size: 1.45rem;
+  font-weight: 600;
+}
+
+:root main h3 {
+  font-size: 1.35rem;
+  font-weight: 400;
+  font-style: italic;
+}
+
+:root main article time {
+  font-family: var(--site-font-sans);
+  font-size: 15px;
+  line-height: 17px;
+}
+
+:root main table {
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+:root main pre,
+:root main pre code {
+  font-size: 13px;
+  line-height: 1.4;
+  letter-spacing: 0;
+  font-weight: 400;
+  font-variant-ligatures: none;
+}

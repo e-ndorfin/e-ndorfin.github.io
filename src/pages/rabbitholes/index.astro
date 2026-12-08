@@ -23,7 +23,7 @@ const posts = (await getCollection('blog'))
                             </h2>
                             <p class="text-sm text-gray-500">{post.data.description}</p>
                         </div>
-                        <span class="text-sm text-gray-500 font-mono mt-1 sm:mt-0 whitespace-nowrap sm:ml-4">
+                        <span class="text-sm text-gray-500 mt-1 sm:mt-0 whitespace-nowrap sm:ml-4">
                             <FormattedDate date={post.data.pubDate} />
                         </span>
                     </a>
