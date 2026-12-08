@@ -49,7 +49,7 @@ const posts = (await getCollection('blog'))
 				I also previously worked as a Quantitative Analysis Intern at <a href="https://www.chamaeleon.vc/" target="_blank" rel="noopener noreferrer" class="text-gray-600 hover:text-theme-accent">Chamaeleon</a>, as well as doing contract work for <a href="https://www.humancomputerlab.com/" target="_blank" rel="noopener noreferrer" class="text-gray-600 hover:text-theme-accent">Human Computer Lab</a> on their robot LeLamp.
 				</p>
 				<p class="text-gray-600 leading-relaxed mt-4">
-				I'm currently interested in exploring how we can best help robots learn new tasks efficiently and robustly.
+				I'm currently interested in exploring how we can best help robots learn new tasks efficiently and robustly (i.e. reach 99% success rate!)
 				</p>
 				<p class="mt-6 mb-4"><a href="mailto:zach.tang@mail.utoronto.ca" class="text-theme-accent">zach.tang@mail.utoronto.ca</a></p>
                 <div class="flex space-x-4 mt-6">
@@ -142,6 +142,10 @@ const posts = (await getCollection('blog'))
 </Layout>
 
 <style>
+	:global(html) {
+		scroll-behavior: smooth;
+	}
+
 	:global(:root main) .publication-title {
 		font-size: 18px;
 		font-style: normal;
