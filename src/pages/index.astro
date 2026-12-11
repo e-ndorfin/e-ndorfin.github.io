@@ -6,6 +6,8 @@ import { Image } from 'astro:assets';
 import profileImage from '../assets/profile.jpg';
 import { WIRECRAFT_GITHUB_URL } from '../data/selected-work';
 import { news } from '../data/news';
+import Projects from '../components/Projects.astro';
+import wirecraftPreview from '../assets/projects/wirecraft.png';
 
 const homepageTitle = 'Zachary Tang';
 const homepageDescription = 'Zachary Tang is a roboticist and University of Toronto undergraduate researching general physical intelligence, VLAs, multi-agent RL, and robotics.';
@@ -117,16 +119,21 @@ const posts = (await getCollection('blog'))
 							<a href="https://chongyuzhu.com/wirecraft/" target="_blank" rel="noopener noreferrer" class="text-theme-accent hover:text-theme-gold transition-colors">Website</a>
 							<a href="https://arxiv.org/abs/2606.18097" target="_blank" rel="noopener noreferrer" class="text-theme-accent hover:text-theme-gold transition-colors">Paper</a>
 							<a href={WIRECRAFT_GITHUB_URL} target="_blank" rel="noopener noreferrer" class="text-theme-accent hover:text-theme-gold transition-colors">GitHub</a>
+							<a href="/projects/wirecraft/" class="text-theme-accent hover:text-theme-gold transition-colors">My contributions</a>
 						</p>
 					</div>
 				</div>
 				<a href="https://arxiv.org/abs/2606.18097" target="_blank" rel="noopener noreferrer" class="block w-full sm:w-64 shrink-0 no-underline">
-					<img src="/images/wirecraft-preview.png" alt="Preview of the WireCraft publication page" class="w-full h-auto rounded border border-theme-brown/20 shadow-sm" />
+					<Image
+							src={wirecraftPreview}
+							alt="Preview of the WireCraft publication page"
+							widths={[320, 640, 968]}
+							sizes="(min-width: 640px) 256px, 100vw"
+							class="w-full h-auto rounded border border-theme-brown/20 shadow-sm"
+						/>
 				</a>
 			</article>
 		</section>
-
-		{/* <SelectedWork /> */}
 
 		<section id="blog-posts" class="border-t border-theme-brown/30 pt-8">
 			<h2 class="text-xl font-semibold text-theme-text mb-4">Blog Posts</h2>
@@ -146,6 +153,9 @@ const posts = (await getCollection('blog'))
                 <a href="/blog" class="text-sm text-gray-500 hover:text-theme-accent transition-colors">View all blog posts &rarr;</a>
 			</div>
 		</section>
+
+		<Projects />
+
 
 		<section id="about-me" class="prose prose-p:text-gray-600 max-w-none border-t border-theme-brown/30 pt-8">
 			<h2 class="text-xl font-semibold text-theme-text mb-4 not-prose">About Me</h2>

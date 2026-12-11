@@ -1,3 +1,9 @@
+import type { ImageMetadata } from 'astro';
+import wirecraftThumb from '../assets/projects/wirecraft.png';
+import yonseiThumb from '../assets/projects/yonsei.jpg';
+import identityThumb from '../assets/projects/identity.jpg';
+import heimerThumb from '../assets/projects/heimer.jpg';
+
 export type ProjectMedia = {
 	label: string;
 	type: 'image' | 'video';
@@ -10,10 +16,20 @@ export type SelectedWorkProject = {
 	index: string;
 	category: string;
 	meta: string;
+	// Shown in the project page's details box.
+	where: string;
+	when: string;
 	title: string;
 	description: string;
 	image: string;
+	thumbnail: ImageMetadata;
+	// Listed under Publications instead of Projects; its page is linked from there.
+	isPublication?: boolean;
+	// Left out of the Projects list for now; its page still exists.
+	hidden?: boolean;
+	// Supports **bold**; stripped for the page's meta description.
 	thesis: string;
+	// Supports **bold** for emphasis.
 	contributions: string[];
 	media: ProjectMedia[];
 	links: { label: string; href: string }[];
@@ -24,12 +40,16 @@ export const WIRECRAFT_GITHUB_URL = 'https://github.com/DORLR/WireCraft';
 export const selectedWorkProjects: SelectedWorkProject[] = [
 	{
 		id: 'wirecraft',
+		where: 'University of Toronto',
+		when: '2026',
 		index: '01',
 		category: 'Research',
 		meta: 'CoRL 2026 · Spotlight',
 		title: 'WireCraft',
 		description: 'A CoRL Spotlight benchmark spanning simulation and physical-robot wire manipulation.',
 		image: '/images/wirecraft-preview.png',
+		thumbnail: wirecraftThumb,
+		isPublication: true,
 		thesis: 'A CoRL 2026 Spotlight benchmark for training and evaluating robot policies on contact-rich, flexible-wire manipulation in simulation and on physical hardware.',
 		contributions: [
 			'Built and benchmarked Isaac Lab environments for articulated and deformable wires, using PPO, reward shaping, routing demonstrations, and task-success metrics to train and evaluate manipulation policies.',
@@ -46,12 +66,16 @@ export const selectedWorkProjects: SelectedWorkProject[] = [
 	},
 	{
 		id: 'yonsei',
+		hidden: true,
+		where: 'Yonsei University',
+		when: '2026',
 		index: '02',
 		category: 'Research',
 		meta: 'Yonsei University',
 		title: 'Real-time diffusion policies',
 		description: 'Real-robot data collection, diffusion-policy execution, and post-training from human feedback.',
 		image: '/media/projects/yonsei-poster.jpg',
+		thumbnail: yonseiThumb,
 		thesis: 'A three-month research project at Yonsei University spanning dual-arm data collection, asynchronous diffusion-policy execution, and post-training from robot failures and human interventions.',
 		contributions: [
 			'Built and operated a dual-arm 14-DoF YAM teleoperation setup, helped develop its control framework, and collected real-robot demonstrations and human interventions for policy post-training.',
@@ -69,18 +93,21 @@ export const selectedWorkProjects: SelectedWorkProject[] = [
 	},
 	{
 		id: 'identity',
+		where: 'UofTHacks 13',
+		when: 'Jan 2026',
 		index: '03',
 		category: 'Project',
 		meta: 'UofTHacks 13 · 1st Place',
 		title: 'Identity Matrix',
 		description: 'Persistent AI avatars in a shared game world.',
 		image: '/media/projects/identity-matrix.jpg',
-		thesis: 'A multiplayer world where AI avatars keep acting after their users leave, learning their personalities and memories.',
+		thumbnail: identityThumb,
+		thesis: 'A multiplayer world where AI avatars keep acting after their users leave, learning their personalities and memories. Won **1st place overall ($2,000 USD)** and **Best UofT Hack** at UofTHacks 13.',
 		contributions: [
-			'Built in less than 24 hours with a team of four.',
-			'Created a persistent multiplayer simulation with autonomous agents.',
-			'Combined game logic, social memory, and generated character assets.',
-			'Won overall first place and Best UofT Hack at UofTHacks 13.',
+			'Built a **real-time multiplayer world** in under 24 hours with a team of four, where avatars become **autonomous agents** when their users log off.',
+			'Ran a **server-authoritative simulation** (Node.js, WebSockets, 10 Hz) with deterministic collision, pathfinding, and conflict-free movement.',
+			'Designed a **utility-based decision engine** that picks each agent\'s next action from its energy and social needs.',
+			'Built a **continual-learning memory loop** so agents talk in their user\'s style, with LLMs limited to dialogue and never touching world state.',
 		],
 		media: [{ label: 'World', type: 'image', src: '/media/projects/identity-matrix.jpg' }],
 		links: [
@@ -90,18 +117,20 @@ export const selectedWorkProjects: SelectedWorkProject[] = [
 	},
 	{
 		id: 'heimer',
+		where: 'AWS × Riot Games Rift Rewind',
+		when: 'Nov 2025',
 		index: '04',
 		category: 'Project',
 		meta: 'AWS × Riot Games · 1st Place',
 		title: 'Heimer Academy',
 		description: 'Personalized coaching for League players.',
 		image: '/media/projects/heimer-academy.jpg',
-		thesis: 'A League of Legends coaching platform that recommends champions and turns gameplay data into actionable feedback.',
+		thumbnail: heimerThumb,
+		thesis: 'A League of Legends coaching platform that recommends champions and turns gameplay data into actionable feedback. Won **1st place ($10,000 USD)** at the AWS × Riot Games Rift Rewind global hackathon.',
 		contributions: [
 			'Compared gameplay patterns across tens of thousands of player profiles.',
 			'Analyzed similarities across more than 600 champion abilities.',
 			'Built a personalized recommendation and coaching experience.',
-			'Won first place at the AWS × Riot Games Rift Rewind hackathon.',
 		],
 		media: [{ label: 'Product', type: 'image', src: '/media/projects/heimer-academy.jpg' }],
 		links: [
@@ -110,3 +139,5 @@ export const selectedWorkProjects: SelectedWorkProject[] = [
 		],
 	},
 ];
+
+export const listedProjects = selectedWorkProjects.filter((project) => !project.isPublication && !project.hidden);
