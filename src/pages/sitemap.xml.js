@@ -1,4 +1,5 @@
 import { getCollection } from 'astro:content';
+import { selectedWorkProjects } from '../data/selected-work';
 
 const toDateString = (date) => {
 	const year = date.getFullYear();
@@ -35,15 +36,17 @@ const createUrl = ({ site, path, lastmod, priority }) => {
 
 export async function GET(context) {
 	const posts = (await getCollection('blog')).filter((post) => !post.data.draft);
-	const projects = await getCollection('projects');
 
 	const latestPostDate = maxDate(posts.map((post) => post.data.updatedDate ?? post.data.pubDate));
-	const latestProjectDate = maxDate(projects.map((project) => project.data.pubDate));
-	const latestSiteDate = maxDate([latestPostDate, latestProjectDate].filter(Boolean));
+	const latestSiteDate = latestPostDate;
 
 	const urls = [
 		{ path: '/', lastmod: latestSiteDate, priority: '1.0' },
-		{ path: '/projects/', lastmod: latestProjectDate, priority: '0.8' },
+		{ path: '/projects/', priority: '0.8' },
+		...selectedWorkProjects.map((project) => ({
+			path: `/projects/${project.id}/`,
+			priority: '0.7',
+		})),
 		{ path: '/blog/', lastmod: latestPostDate, priority: '0.8' },
 		...posts.map((post) => ({
 			path: `/blog/${post.id}/`,
