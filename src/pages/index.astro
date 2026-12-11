@@ -5,6 +5,7 @@ import FormattedDate from '../components/FormattedDate.astro';
 import { Image } from 'astro:assets';
 import profileImage from '../assets/profile.jpg';
 import { WIRECRAFT_GITHUB_URL } from '../data/selected-work';
+import { news } from '../data/news';
 
 const homepageTitle = 'Zachary Tang';
 const homepageDescription = 'Zachary Tang is a roboticist and University of Toronto undergraduate researching general physical intelligence, VLAs, multi-agent RL, and robotics.';
@@ -77,6 +78,22 @@ const posts = (await getCollection('blog'))
 					height={384}
 				/>
 			</div>
+		</section>
+
+		<section id="news" class="border-t border-theme-brown/30 pt-8">
+			<h2 class="text-xl font-semibold text-theme-text mb-4">News</h2>
+			<ul class="space-y-2">
+				{news.map((item) => (
+					<li class="grid grid-cols-[5.5rem_1fr] gap-x-4">
+						<span class="text-gray-500 whitespace-nowrap">{item.date}</span>
+						<span class="text-gray-600">
+							{item.link && item.text.includes(item.link.text) ? (
+								<>{item.text.slice(0, item.text.indexOf(item.link.text))}<a href={item.link.href}>{item.link.text}</a>{item.text.slice(item.text.indexOf(item.link.text) + item.link.text.length)}</>
+							) : item.text}
+						</span>
+					</li>
+				))}
+			</ul>
 		</section>
 
 		<section id="publications" class="border-t border-theme-brown/30 pt-8">
