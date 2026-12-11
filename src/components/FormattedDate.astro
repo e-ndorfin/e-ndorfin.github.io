@@ -1,17 +1,18 @@
 ---
 interface Props {
 	date: Date;
+	// Render as plain text instead of <time>, so search engines don't read the
+	// date as the date of the page it appears on (e.g. post dates on the homepage).
+	plain?: boolean;
 }
 
-const { date } = Astro.props;
+const { date, plain = false } = Astro.props;
+
+const label = date.toLocaleDateString('en-us', {
+	year: 'numeric',
+	month: 'short',
+	day: 'numeric',
+});
 ---
 
-<time datetime={date.toISOString()}>
-	{
-		date.toLocaleDateString('en-us', {
-			year: 'numeric',
-			month: 'short',
-			day: 'numeric',
-		})
-	}
-</time>
+{plain ? <span>{label}</span> : <time datetime={date.toISOString()}>{label}</time>}

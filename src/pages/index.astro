@@ -148,7 +148,7 @@ const posts = (await getCollection('blog'))
 							{post.data.title}
 						</a>
                         <span class="text-sm text-gray-500 mt-1 sm:mt-0 whitespace-nowrap sm:ml-4">
-                            <FormattedDate date={post.data.pubDate} />
+                            <FormattedDate date={post.data.pubDate} plain />
                         </span>
 					</li>
 				))}

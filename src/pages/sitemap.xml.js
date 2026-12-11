@@ -38,10 +38,11 @@ export async function GET(context) {
 	const posts = (await getCollection('blog')).filter((post) => !post.data.draft);
 
 	const latestPostDate = maxDate(posts.map((post) => post.data.updatedDate ?? post.data.pubDate));
-	const latestSiteDate = latestPostDate;
+	// The homepage changes with more than blog posts (news, projects), so use the build date.
+	const buildDate = new Date();
 
 	const urls = [
-		{ path: '/', lastmod: latestSiteDate, priority: '1.0' },
+		{ path: '/', lastmod: buildDate, priority: '1.0' },
 		{ path: '/projects/', priority: '0.8' },
 		...selectedWorkProjects.map((project) => ({
 			path: `/projects/${project.id}/`,
