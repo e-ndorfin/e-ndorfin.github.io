@@ -10,6 +10,10 @@ import rehypeKatex from 'rehype-katex';
 export default defineConfig({
   site: 'https://e-ndorfin.github.io',
   integrations: [mdx(), sitemap(), tailwind()],
+  redirects: {
+    '/rabbitholes': '/blog',
+    '/rabbitholes/[...slug]': '/blog/[...slug]',
+  },
   markdown: {
     remarkPlugins: [remarkMath],
     rehypePlugins: [rehypeKatex],

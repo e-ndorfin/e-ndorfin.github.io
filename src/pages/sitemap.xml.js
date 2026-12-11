@@ -44,9 +44,9 @@ export async function GET(context) {
 	const urls = [
 		{ path: '/', lastmod: latestSiteDate, priority: '1.0' },
 		{ path: '/projects/', lastmod: latestProjectDate, priority: '0.8' },
-		{ path: '/rabbitholes/', lastmod: latestPostDate, priority: '0.8' },
+		{ path: '/blog/', lastmod: latestPostDate, priority: '0.8' },
 		...posts.map((post) => ({
-			path: `/rabbitholes/${post.id}/`,
+			path: `/blog/${post.id}/`,
 			lastmod: post.data.updatedDate ?? post.data.pubDate,
 			priority: '0.7',
 		})),
