@@ -1,0 +1,25 @@
+---
+// A lab abbreviation that links to the lab and shows its full name in a tooltip.
+// Hover or keyboard focus shows the tooltip; on touch screens the first tap shows it
+// and a second tap follows the link.
+interface Props {
+	href: string;
+	name: string;
+}
+const { href, name } = Astro.props;
+---
+
+<script>
+	const noHover = window.matchMedia('(hover: none)');
+	document.addEventListener('click', (event) => {
+		const link = (event.target as Element).closest<HTMLElement>('[data-lab-abbr]');
+		document.querySelectorAll<HTMLElement>('[data-lab-abbr][data-open]').forEach((open) => {
+			if (open !== link) delete open.dataset.open;
+		});
+		if (!link || !noHover.matches) return;
+		if (!('open' in link.dataset)) {
+			event.preventDefault();
+			link.dataset.open = '';
+		}
+	});
+</script><a href={href} target="_blank" rel="noopener noreferrer" class="group relative text-gray-600 hover:text-theme-accent" data-lab-abbr><slot /><span role="tooltip" class="pointer-events-none absolute bottom-full left-1/2 z-20 mb-2 w-max max-w-[16rem] -translate-x-1/2 rounded-md bg-theme-accent px-2.5 py-1.5 text-center text-sm leading-snug text-theme-bg opacity-0 shadow-md transition-opacity duration-150 group-hover:opacity-100 group-focus-visible:opacity-100 group-data-[open]:opacity-100 motion-reduce:transition-none">{name}<span aria-hidden="true" class="absolute left-1/2 top-full -translate-x-1/2 border-[5px] border-transparent border-t-theme-accent"></span></span></a>
