@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<!--
+  Prototype 2 · Flow matching in 3D
+  Beads start as a 3D Gaussian (t = 0) and flow along a curved, learned-looking
+  vector field into the letters "ZT" (t = 1). Scroll drives t; the mouse orbits.
+
+  URL params (for deterministic screenshots):
+    ?t=0.5      freeze t at this value (0..1); disables scroll + idle sway
+    ?az=0.3     camera azimuth offset in radians (default 0)
+    ?el=0.1     camera elevation offset in radians (default 0)
+    ?trails=0   hide the faint trajectory trails
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Zachary Tang · Flow matching in 3D</title>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"}}</script>
+<style>
+  :root { --bg:#F6EBDD; --text:#432818; --accent:#6F1D1B; --gold:#BB9457; --brown:#99582A; }
+  html, body { margin:0; background:var(--bg); color:var(--text);
+    font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  body { height: 420vh; }
+  canvas#gl { position:fixed; inset:0; width:100vw; height:100vh; display:block; }
+  a { color:var(--accent); text-decoration:none; transition:color .2s; }
+  a:hover { color:var(--gold); }
+  .hud { position:fixed; pointer-events:none; z-index:2; }
+  .hud a { pointer-events:auto; }
+  .top { top:32px; left:40px; }
+  .top h1 { font-family: Georgia, "Iowan Old Style", "Times New Roman", serif; font-weight:600;
+    color:var(--accent); font-size:34px; margin:0 0 6px; letter-spacing:.2px; }
+  .top p { margin:0; font-size:15px; opacity:.8; }
+  .top nav { margin-top:14px; display:flex; gap:18px; font-size:14px; }
+  .bottom { bottom:28px; left:40px; font-size:12.5px; line-height:1.6; }
+  .tag { display:inline-block; padding:3px 10px; border:1px solid rgba(111,29,27,.35); border-radius:999px;
+    color:var(--accent); background:rgba(246,235,221,.7); font-weight:600; letter-spacing:.3px; }
+  .hint { opacity:.65; margin-top:6px; }
+  .readout { right:40px; top:50%; transform:translateY(-50%); width:200px; text-align:right; }
+  .readout .eq { font-family: Georgia, serif; font-style:italic; font-size:17px; color:var(--brown); margin-bottom:10px; }
+  .readout .t { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size:28px; color:var(--accent); }
+  .readout .t b { font-weight:600; }
+  .bar { margin-top:10px; height:3px; background:rgba(67,40,24,.12); border-radius:2px; overflow:hidden; }
+  .bar i { display:block; height:100%; width:0; background:linear-gradient(90deg,var(--gold),var(--accent)); }
+  .ends { display:flex; justify-content:space-between; font-size:11.5px; margin-top:6px; opacity:.65; }
+  @media (max-width: 720px) {
+    .top { left:20px; top:20px; } .bottom { left:20px; } .readout { right:20px; width:140px; top:auto; bottom:28px; transform:none; }
+    .top h1 { font-size:26px; }
+  }
+</style>
+</head>
+<body>
+<canvas id="gl"></canvas>
+
+<div class="hud top">
+  <h1>Zachary Tang</h1>
+  <p>Robot learning · University of Toronto</p>
+  <nav><a href="#">Research</a><a href="#">Projects</a><a href="#">Blog</a></nav>
+</div>
+
+<div class="hud readout">
+  <div class="eq">dx/dt = v<sub>θ</sub>(x, t)</div>
+  <div class="t">t = <b id="tval">0.00</b></div>
+  <div class="bar"><i id="tbar"></i></div>
+  <div class="ends"><span>noise</span><span>data</span></div>
+</div>
+
+<div class="hud bottom">
+  <span class="tag">Prototype 2 · Flow matching in 3D</span>
+  <div class="hint">Scroll to integrate from t = 0 to 1 · move the mouse to orbit</div>
+</div>
+
+<script type="module">
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+const params = new URLSearchParams(location.search);
+const frozenT = params.has('t') ? THREE.MathUtils.clamp(parseFloat(params.get('t')), 0, 1) : null;
+const azOff = parseFloat(params.get('az') || '0');
+const elOff = parseFloat(params.get('el') || '0');
+const showTrails = params.get('trails') !== '0';
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+// ---------- renderer / scene ----------
+const canvas = document.getElementById('gl');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight, false);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 0.95;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFShadowMap;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+
+const BG = new THREE.Color('#F6EBDD');
+const scene = new THREE.Scene();
+scene.background = BG;
+scene.fog = new THREE.Fog(BG, 8, 15);
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+scene.environmentIntensity = 0.6;
+
+const camera = new THREE.PerspectiveCamera(36, innerWidth / innerHeight, 0.1, 50);
+
+const key = new THREE.DirectionalLight('#fff3e2', 1.6);
+key.position.set(2, 6, 3);
+key.castShadow = true;
+key.shadow.mapSize.set(1024, 1024);
+key.shadow.radius = 6;
+key.shadow.blurSamples = 12;
+Object.assign(key.shadow.camera, { left: -4, right: 4, top: 4, bottom: -4, near: 1, far: 14 });
+scene.add(key);
+
+// soft contact shadow on an invisible floor
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(30, 30), new THREE.ShadowMaterial({ color: '#432818', opacity: 0.14 }));
+floor.rotation.x = -Math.PI / 2; floor.position.y = -1.75; floor.receiveShadow = true;
+scene.add(floor);
+const rim = new THREE.DirectionalLight('#f2d9b8', 0.8);
+rim.position.set(-4, 2, -3);
+scene.add(rim);
+scene.add(new THREE.HemisphereLight('#fff6ea', '#c9a98a', 0.5));
+
+// ---------- seeded RNG ----------
+let seed = 1337;
+const rand = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
+const gauss = () => { let u = 0, v = 0; while (u === 0) u = rand(); v = rand();
+  return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); };
+
+// ---------- target: "ZT" from thick strokes ----------
+const H = 1.05;           // half letter height
+const strokes = [
+  // Z
+  [[-2.15,  H], [-0.35,  H]],
+  [[-0.35,  H], [-2.15, -H]],
+  [[-2.15, -H], [-0.35, -H]],
+  // T
+  [[ 0.35,  H], [ 2.15,  H]],
+  [[ 1.25,  H], [ 1.25, -H]],
+];
+const halfW = 0.2, halfD = 0.17;
+const lens = strokes.map(([a, b]) => Math.hypot(b[0] - a[0], b[1] - a[1]));
+const totalLen = lens.reduce((s, l) => s + l, 0);
+
+const N = 3600;
+const x0 = new Float32Array(N * 3), x1 = new Float32Array(N * 3);
+
+function sampleTarget(out, i) {
+  let r = rand() * totalLen, k = 0;
+  while (r > lens[k] && k < lens.length - 1) { r -= lens[k]; k++; }
+  const [a, b] = strokes[k];
+  const dx = (b[0] - a[0]) / lens[k], dy = (b[1] - a[1]) / lens[k];
+  // extend a little past the ends so corners fill in
+  const u = -halfW + rand() * (lens[k] + 2 * halfW);
+  // rounded cross-section: sample in an ellipse
+  let px, pz; do { px = rand() * 2 - 1; pz = rand() * 2 - 1; } while (px * px + pz * pz > 1);
+  out[i * 3]     = a[0] + dx * u + -dy * px * halfW;
+  out[i * 3 + 1] = a[1] + dy * u +  dx * px * halfW;
+  out[i * 3 + 2] = pz * halfD;
+}
+for (let i = 0; i < N; i++) {
+  x0[i * 3] = gauss() * 1.05; x0[i * 3 + 1] = gauss() * 1.05; x0[i * 3 + 2] = gauss() * 1.05;
+  sampleTarget(x1, i);
+}
+
+// Approximate minibatch-OT coupling: sort both sets along x, then by y within bins,
+// so paths are coherent rather than a tangle of random pairings.
+function coupledOrder(arr) {
+  const idx = [...Array(N).keys()].sort((a, b) => arr[a * 3] - arr[b * 3]);
+  const bins = 24, per = Math.ceil(N / bins), out = [];
+  for (let b = 0; b < bins; b++) {
+    const chunk = idx.slice(b * per, (b + 1) * per).sort((p, q) => arr[p * 3 + 1] - arr[q * 3 + 1]);
+    out.push(...chunk);
+  }
+  return out;
+}
+const o0 = coupledOrder(x0), o1 = coupledOrder(x1);
+const X0 = new Float32Array(N * 3), X1 = new Float32Array(N * 3);
+for (let j = 0; j < N; j++) for (let c = 0; c < 3; c++) {
+  X0[j * 3 + c] = x0[o0[j] * 3 + c]; X1[j * 3 + c] = x1[o1[j] * 3 + c];
+}
+const phase = new Float32Array(N).map(() => rand() * Math.PI * 2);
+const amp = new Float32Array(N).map(() => 0.55 + rand() * 0.6);
+
+// Position along the path at time t: conditional-OT straight line plus a
+// divergence-free (ABC-flow) swirl that vanishes at t = 0 and t = 1.
+const tmp = new THREE.Vector3();
+function pathPoint(i, t, out) {
+  const s = 1 - t;
+  const lx = s * X0[i * 3] + t * X1[i * 3];
+  const ly = s * X0[i * 3 + 1] + t * X1[i * 3 + 1];
+  const lz = s * X0[i * 3 + 2] + t * X1[i * 3 + 2];
+  const env = Math.sin(Math.PI * t); const w = env * 0.75 * amp[i];
+  const p = phase[i] * 0.15, k = 1.1, tt = t * 3.0;
+  const fx = Math.sin(k * lz + tt + p) + Math.cos(k * ly - tt);
+  const fy = Math.sin(k * lx - tt) + Math.cos(k * lz + tt + p);
+  const fz = Math.sin(k * ly + tt) + Math.cos(k * lx - tt + p);
+  return out.set(lx + w * fx, ly + w * fy, lz + w * fz);
+}
+
+// ---------- beads ----------
+const geo = new THREE.SphereGeometry(0.036, 16, 12);
+const mat = new THREE.MeshPhysicalMaterial({
+  roughness: 0.32, metalness: 0.05, clearcoat: 1, clearcoatRoughness: 0.18, sheen: 0.2, sheenColor: new THREE.Color('#BB9457'),
+});
+const beads = new THREE.InstancedMesh(geo, mat, N);
+beads.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+const palette = [
+  [new THREE.Color('#5e1817'), 0.56], [new THREE.Color('#6F1D1B'), 0.10],
+  [new THREE.Color('#BB9457'), 0.20], [new THREE.Color('#99582A'), 0.14],
+];
+for (let i = 0; i < N; i++) {
+  let r = rand(), c = palette[0][0];
+  for (const [col, w] of palette) { if (r < w) { c = col; break; } r -= w; }
+  beads.setColorAt(i, c);
+}
+beads.castShadow = true;
+scene.add(beads);
+
+// ---------- trails for a subset ----------
+const TRAIL_N = 140, STEPS = 48;
+const trailIdx = Array.from({ length: TRAIL_N }, () => Math.floor(rand() * N));
+const trailPos = new Float32Array(TRAIL_N * STEPS * 2 * 3);
+const trailGeo = new THREE.BufferGeometry();
+trailGeo.setAttribute('position', new THREE.BufferAttribute(trailPos, 3).setUsage(THREE.DynamicDrawUsage));
+const trailCol = new Float32Array(TRAIL_N * STEPS * 2 * 3);
+trailGeo.setAttribute('color', new THREE.BufferAttribute(trailCol, 3));
+const trails = new THREE.LineSegments(trailGeo, new THREE.LineBasicMaterial({
+  vertexColors: true, transparent: true, opacity: 0.6, depthWrite: false, fog: true,
+}));
+trails.visible = showTrails;
+scene.add(trails);
+const trailA = new THREE.Color('#e9d6bb'), trailB = new THREE.Color('#99582A'), tc = new THREE.Color();
+
+// ---------- update ----------
+const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3();
+function setT(t) {
+  // beads swell slightly when formed so the letters read as solid
+  const sz = 1 + 0.25 * THREE.MathUtils.smoothstep(t, 0.75, 1);
+  sc.set(sz, sz, sz);
+  for (let i = 0; i < N; i++) {
+    pathPoint(i, t, tmp);
+    m4.compose(tmp, q, sc);
+    beads.setMatrixAt(i, m4);
+  }
+  beads.instanceMatrix.needsUpdate = true;
+
+  if (showTrails) {
+    // trails fade out as the shape forms
+    trails.material.opacity = 0.6 * (1 - THREE.MathUtils.smoothstep(t, 0.8, 1));
+    let v = 0;
+    for (const i of trailIdx) {
+      pathPoint(i, 0, tmp);
+      let px = tmp.x, py = tmp.y, pz = tmp.z;
+      for (let s = 1; s <= STEPS; s++) {
+        const ts = (s / STEPS) * t;
+        pathPoint(i, ts, tmp);
+        const f = s / STEPS;
+        tc.copy(trailA).lerp(trailB, f);
+        trailPos.set([px, py, pz, tmp.x, tmp.y, tmp.z], v * 3);
+        trailCol.set([tc.r, tc.g, tc.b, tc.r, tc.g, tc.b], v * 3);
+        v += 2; px = tmp.x; py = tmp.y; pz = tmp.z;
+      }
+    }
+    trailGeo.attributes.position.needsUpdate = true;
+    trailGeo.attributes.color.needsUpdate = true;
+    trailGeo.computeBoundingSphere();
+  }
+  document.getElementById('tval').textContent = t.toFixed(2);
+  document.getElementById('tbar').style.width = (t * 100).toFixed(1) + '%';
+}
+
+// ---------- input ----------
+let targetT = frozenT ?? 0, curT = targetT, lastT = -1;
+function scrollT() {
+  const max = document.documentElement.scrollHeight - innerHeight;
+  return max > 0 ? THREE.MathUtils.clamp(scrollY / max, 0, 1) : 0;
+}
+if (frozenT === null) {
+  addEventListener('scroll', () => { targetT = scrollT(); }, { passive: true });
+  targetT = curT = scrollT();
+}
+let mx = 0, my = 0;
+addEventListener('pointermove', (e) => {
+  mx = (e.clientX / innerWidth) * 2 - 1;
+  my = (e.clientY / innerHeight) * 2 - 1;
+});
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight, false);
+  fitCamera();
+});
+
+let radius = 8.2;
+function fitCamera() {
+  // keep the ~5-unit-wide letters on screen on narrow viewports
+  const halfWidth = 3.2;
+  const vFov = THREE.MathUtils.degToRad(camera.fov);
+  const hFov = 2 * Math.atan(Math.tan(vFov / 2) * camera.aspect);
+  radius = Math.max(8.2, halfWidth / Math.tan(hFov / 2) + 1);
+}
+fitCamera();
+
+// ---------- loop ----------
+let az = azOff - 0.22, el = elOff + 0.12;
+const timer = new THREE.Timer();
+function frame() {
+  timer.update(); const time = timer.getElapsed();
+  const animate = frozenT === null && !reduceMotion;
+
+  curT = animate ? curT + (targetT - curT) * 0.12 : targetT;
+  if (Math.abs(curT - targetT) < 1e-4) curT = targetT;
+  if (curT !== lastT) { setT(curT); lastT = curT; }
+
+  const sway = animate ? Math.sin(time * 0.25) * 0.08 : 0;
+  const tAz = azOff - 0.22 + mx * 0.45 + sway, tEl = elOff + 0.12 - my * 0.22;
+  az += (tAz - az) * (reduceMotion ? 1 : 0.05);
+  el += (tEl - el) * (reduceMotion ? 1 : 0.05);
+  camera.position.set(Math.sin(az) * Math.cos(el) * radius, Math.sin(el) * radius, Math.cos(az) * Math.cos(el) * radius);
+  camera.lookAt(0.15, 0, 0);
+
+  renderer.render(scene, camera);
+  requestAnimationFrame(frame);
+}
+frame();
+</script>
+<a href="index.html" style="position:fixed;right:16px;bottom:16px;z-index:9999;font:600 13px/1 system-ui,sans-serif;padding:10px 14px;border-radius:999px;background:rgba(255,255,255,.85);color:#432818;text-decoration:none;box-shadow:0 2px 10px rgba(0,0,0,.15)">← All prototypes</a></body>
+</html>

@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>3D portfolio prototypes</title>
+<meta name="claude:search" content="A gallery of fourteen interactive three.js prototypes for a robotics researcher's portfolio homepage. Each card shows a screenshot and opens a live 3D scene: robot arms, grippers, cooperating mobile robots, flow-matching particles, and style studies in brutalist, neo-brutalist, Y2K chrome, Swiss, space-age, Memphis and dark glass looks.">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#F6EBDD,#1d1410);--ink:light-dark(#432818,#f3e6d6);--mute:light-dark(#7a5a44,#c9b29c);--acc:light-dark(#6F1D1B,#e7a29a);--gold:#BB9457;--card:light-dark(#fffaf3,#2a1d17);--line:light-dark(#e5d3bd,#3d2b22)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip}
+main{max-width:1240px;margin:0 auto;padding:40px 20px 64px}
+h1{font:700 clamp(32px,5vw,48px)/1.05 Georgia,"Times New Roman",serif;color:var(--acc);margin:0 0 12px}
+.lede{max-width:66ch;color:var(--mute);margin:0 0 8px}
+h2{font:700 22px/1.2 Georgia,serif;margin:44px 0 6px}
+.sub{color:var(--mute);margin:0 0 18px;max-width:70ch}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:20px}
+a.card{display:flex;flex-direction:column;background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden;color:inherit;text-decoration:none;transition:transform .2s,border-color .2s}
+a.card:hover,a.card:focus-visible{transform:translateY(-3px);border-color:var(--gold)}
+a.card:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.card img{width:100%;aspect-ratio:16/10;object-fit:cover;display:block;background:var(--line)}
+.body{padding:14px 16px 16px;display:flex;flex-direction:column;gap:4px;flex:1}
+.n{font-size:13px;color:var(--mute)}
+.t{font:700 18px/1.25 Georgia,serif;color:var(--acc)}
+.d{font-size:15px;color:var(--ink)}
+.go{margin-top:auto;padding-top:8px;font-size:14px;font-weight:600;color:var(--acc)}
+a.card:hover .go{color:var(--gold)}
+.note{font-size:13px;color:var(--mute);margin-top:40px}
+@media(prefers-reduced-motion:reduce){a.card{transition:none}a.card:hover{transform:none}}
+</style>
+</head>
+<body>
+<main>
+<h1>3D portfolio prototypes</h1>
+<p class="lede">Fourteen live three.js sketches for the homepage. Every object stands for real work: WireCraft, Identity Matrix, Heimer Academy and the Flow Matching post. Open any card to play with the scene.</p>
+<h2>Interaction ideas</h2>
+<p class="sub">Built in the site's own cream, burgundy and gold.</p>
+<div class="grid" id="ideas"></div>
+<h2>Style studies</h2>
+<p class="sub">The same content in bold styles found in current web-design trend roundups. Each uses that style's own palette.</p>
+<div class="grid" id="styles"></div>
+<p class="note">These scenes are heavy. They run best on a laptop or desktop with a real GPU, and a phone may stutter.</p>
+</main>
+<script>
+{
+const P=[
+['01-robot-arm','Robot arm workbench','Hover an object on the desk and a UR-style arm fetches it, missing a grasp now and then and retrying.'],
+['02-flow-matching','Flow matching in 3D','Scroll to integrate from t = 0 to 1, as thousands of beads flow from noise into "ZT".'],
+['03-plinth-gallery','Gallery of exhibits','Scroll through a museum of miniatures of each project, each with a wall label.'],
+['04-coop-robots','Two robots cooperating','Two mobile manipulators carry project cards together. Drag a card and they replan.'],
+['05-exploded-view','Exploded gripper','Scroll to take a YAM-style parallel-jaw gripper apart into the site sections.'],
+['06-metaballs','Clay robot arm','A ray-marched clay arm behind the real intro text. Its fingertips follow the cursor.'],
+['07-toy-box','Toy box with physics','Pick up and toss glossy project tokens in a wooden tray.'],
+['08-brutalist','Brutalist','A cast-concrete robot arm monument, with a relief of each project cast into the plinth steps.'],
+['09-neo-brutalism','Neo-brutalism','Cel-shaded stickers. Click a project and the cartoon arm grabs it.'],
+['10-y2k-chrome','Y2K liquid chrome','A chrome gripper squeezing liquid metal, with project miniatures in orbiting bubbles.'],
+['11-swiss','Swiss / Bauhaus','A robot arm built from primitive shapes on a poster grid that changes pose for each section.'],
+['12-retro-futurism','Space-age retro-futurism','A rover on a pastel moon, with each project as a mission diorama.'],
+['13-memphis','Memphis','An 80s still life of the arm, wire board, town, trophy and book.'],
+['14-glass','Dark glass','A glass gripper with glowing internals reaching over display cases.']];
+const card=([f,t,d])=>`<a class="card" href="${f}.html"><img src="thumbs/${f}.jpg" alt="Screenshot of ${t}" loading="lazy" width="960" height="600"><div class="body"><span class="n">Prototype ${+f.slice(0,2)}</span><span class="t">${t}</span><span class="d">${d}</span><span class="go">Open live scene →</span></div></a>`;
+document.getElementById('ideas').innerHTML=P.slice(0,7).map(card).join('');
+document.getElementById('styles').innerHTML=P.slice(7).map(card).join('');
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,751 @@
+<!DOCTYPE html>
+<!--
+  Prototype 3 · Gallery of plinths
+  Scroll (or arrow keys / dots) to dolly from plinth to plinth; mouse adds a gentle parallax.
+  URL params for deterministic screenshots:
+    ?piece=N   start framed on piece N (0 WireCraft, 1 Identity Matrix, 2 Heimer Academy, 3 Flow Matching)
+    ?stop=1    freeze sculpture rotation and camera easing (renders a fixed pose)
+    ?t=SECONDS time used for the frozen pose (default 2.2)
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Zachary Tang · Gallery</title>
+<style>
+  :root {
+    --bg: #F6EBDD; --text: #432818; --accent: #6F1D1B; --gold: #BB9457; --brown: #99582A;
+    --serif: Georgia, 'Iowan Old Style', 'Times New Roman', serif;
+    --sans: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  }
+  html, body { margin: 0; background: var(--bg); color: var(--text); font-family: var(--sans); }
+  canvas#scene { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; }
+  #scroll { height: 400vh; }
+  a { color: var(--accent); text-decoration: none; transition: color .2s; }
+  a:hover { color: var(--gold); }
+  header { position: fixed; top: 32px; left: 40px; pointer-events: auto; }
+  header h1 { font-family: var(--serif); font-weight: 400; font-size: 30px; margin: 0; color: var(--accent); letter-spacing: .01em; }
+  header p { margin: 6px 0 0; font-size: 14px; opacity: .75; }
+  .tag { position: fixed; left: 40px; bottom: 30px; font-size: 12px; line-height: 1.6; }
+  .tag b { color: var(--accent); font-weight: 600; letter-spacing: .04em; text-transform: uppercase; font-size: 11px; }
+  .tag span { opacity: .65; }
+  .label {
+    position: fixed; right: 7vw; top: 50%; width: 270px; transform: translateY(-40%);
+    background: #FCF6EE; padding: 20px 22px 18px; border-left: 3px solid var(--gold);
+    box-shadow: 0 10px 30px rgba(67, 40, 24, .12); transition: opacity .6s ease, transform .6s ease;
+  }
+  .label.hide { opacity: 0; transform: translateY(-34%); }
+  .label .no { font-family: var(--serif); font-style: italic; color: var(--brown); font-size: 13px; }
+  .label h2 { font-family: var(--serif); font-weight: 400; color: var(--accent); font-size: 24px; margin: 4px 0 2px; }
+  .label .meta { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--brown); }
+  .label p { font-size: 14px; line-height: 1.55; margin: 12px 0 14px; }
+  .label .medium { font-size: 12px; font-style: italic; opacity: .7; margin: -6px 0 12px; }
+  .label a { font-size: 13px; font-weight: 600; }
+  nav.dots { position: fixed; right: 26px; top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; gap: 12px; }
+  nav.dots button { width: 9px; height: 9px; padding: 0; border-radius: 50%; border: 1.5px solid var(--accent); background: transparent; cursor: pointer; transition: background .3s, border-color .3s; }
+  nav.dots button.on { background: var(--accent); }
+  nav.dots button:hover { border-color: var(--gold); }
+  @media (max-width: 760px) { .label { right: 20px; left: 20px; width: auto; top: auto; bottom: 90px; transform: none; } .label.hide { transform: translateY(8px); } }
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"}}</script>
+</head>
+<body>
+<canvas id="scene"></canvas>
+<div id="scroll"></div>
+<header>
+  <h1>Zachary Tang</h1>
+  <p>Robot learning · University of Toronto</p>
+</header>
+<aside class="label hide" id="label">
+  <div class="no" id="l-no"></div>
+  <h2 id="l-title"></h2>
+  <div class="meta" id="l-meta"></div>
+  <p id="l-text"></p>
+  <div class="medium" id="l-medium"></div>
+  <a id="l-link" href="#">View the work →</a>
+</aside>
+<nav class="dots" id="dots" aria-label="Pieces"></nav>
+<div class="tag"><b>Prototype 3 · Gallery of plinths</b><br><span>Scroll to walk the gallery · move the mouse to look around</span></div>
+
+<script type="module">
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+
+const params = new URLSearchParams(location.search);
+const STOP = params.has('stop');
+const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const FROZEN_T = parseFloat(params.get('t') ?? '2.2');
+
+const C = { bg: 0xF6EBDD, text: 0x432818, accent: 0x6F1D1B, gold: 0xBB9457, brown: 0x99582A };
+const tint = (hex, toward, k) => new THREE.Color(hex).lerp(new THREE.Color(toward), k);
+
+const PIECES = [
+  { title: 'WireCraft', meta: 'CoRL 2026 · Spotlight', text: 'A benchmark for contact-rich manipulation of flexible wire, run in Isaac Lab simulation and on a physical UR5 arm.', medium: 'Miniature: a UR5 routing a cable through clips', href: '#wirecraft' },
+  { title: 'Identity Matrix', meta: 'UofTHacks 13 · 1st Place', text: 'A multiplayer town where AI avatars keep living as autonomous agents after their users log off.', medium: 'Diorama: the faded resident is offline; its agent carries on', href: '#identity' },
+  { title: 'Heimer Academy', meta: 'AWS × Riot Games · 1st Place', text: 'Champion recommendations built from 200,000+ pairwise ability comparisons and graph analysis.', medium: "The winner's cup, beside the graph with one recommendation path in gold", href: '#heimer' },
+  { title: 'Flow Matching', meta: 'Blog post', text: 'An explainer on flow matching: moving samples from a simple Gaussian to a target distribution along a probability path.', medium: 'Glass case: beads frozen from t = 0 to t = 1', href: '#flow-matching' },
+];
+const SPACING = 4.2;
+
+// ---------- renderer / scene ----------
+const canvas = document.getElementById('scene');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.0;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFShadowMap;
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(C.bg);
+scene.fog = new THREE.Fog(C.bg, 9, 22);
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+scene.environmentIntensity = 0.38;
+
+const camera = new THREE.PerspectiveCamera(34, innerWidth / innerHeight, 0.1, 60);
+
+// ---------- room ----------
+const roomLen = SPACING * (PIECES.length - 1) + 24;
+const roomMid = SPACING * (PIECES.length - 1) / 2;
+const wallMat = new THREE.MeshStandardMaterial({ color: tint(C.bg, C.gold, 0.1), roughness: 0.95 });
+const wall = new THREE.Mesh(new THREE.PlaneGeometry(roomLen, 9), wallMat);
+wall.position.set(roomMid, 4.5, -1.6);
+wall.receiveShadow = true;
+scene.add(wall);
+
+const floorMat = new THREE.MeshStandardMaterial({ color: tint(C.brown, C.bg, 0.45), roughness: 0.55, metalness: 0 });
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(roomLen, 18), floorMat);
+floor.rotation.x = -Math.PI / 2;
+floor.position.set(roomMid, 0, 5);
+floor.receiveShadow = true;
+scene.add(floor);
+
+// floorboards: faint seams
+{
+  const seamMat = new THREE.MeshStandardMaterial({ color: tint(C.brown, C.bg, 0.3), roughness: 0.7 });
+  const seamGeo = new THREE.BoxGeometry(roomLen, 0.004, 0.012);
+  for (let z = -1.2; z < 12; z += 0.55) {
+    const s = new THREE.Mesh(seamGeo, seamMat);
+    s.position.set(roomMid, 0.001, z);
+    s.receiveShadow = true;
+    scene.add(s);
+  }
+}
+
+const brass = new THREE.MeshPhysicalMaterial({ color: tint(C.gold, 0xffffff, 0.1), metalness: 1, roughness: 0.32, clearcoat: 0.3, clearcoatRoughness: 0.2 });
+const brassDark = new THREE.MeshStandardMaterial({ color: C.gold, metalness: 1, roughness: 0.45 });
+
+// skirting board + brass picture rail
+{
+  const skirt = new THREE.Mesh(new RoundedBoxGeometry(roomLen, 0.14, 0.05, 2, 0.015), new THREE.MeshStandardMaterial({ color: tint(C.bg, C.brown, 0.18), roughness: 0.6 }));
+  skirt.position.set(roomMid, 0.07, -1.57);
+  skirt.receiveShadow = true;
+  scene.add(skirt);
+  const rail = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, roomLen, 12), brassDark);
+  rail.rotation.z = Math.PI / 2;
+  rail.position.set(roomMid, 3.1, -1.58);
+  // (picture rail dropped — read as a stray line in frame)
+}
+
+// ---------- lights ----------
+scene.add(new THREE.HemisphereLight(tint(C.bg, 0xffffff, 0.5), tint(C.brown, C.bg, 0.5), 0.4));
+
+const key = new THREE.DirectionalLight(0xfff3e4, 1.25);
+key.position.set(-3, 7, 6);
+key.castShadow = true;
+key.shadow.mapSize.set(2048, 2048);
+key.shadow.camera.left = -4; key.shadow.camera.right = 4;
+key.shadow.camera.top = 4; key.shadow.camera.bottom = -4;
+key.shadow.camera.near = 1; key.shadow.camera.far = 20;
+key.shadow.radius = 6;
+key.shadow.blurSamples = 16;
+key.shadow.bias = -0.0004;
+key.shadow.normalBias = 0.02;
+scene.add(key, key.target);
+
+// ---------- pedestals + sculptures ----------
+const pedestalMat = new THREE.MeshPhysicalMaterial({ color: tint(C.bg, 0xffffff, 0.04), roughness: 0.55, clearcoat: 0.15, clearcoatRoughness: 0.6 });
+const pedestalGeo = new RoundedBoxGeometry(1.62, 1.05, 1.12, 4, 0.05);
+const capGeo = new RoundedBoxGeometry(1.72, 0.06, 1.22, 3, 0.025);
+const baseGeo = new RoundedBoxGeometry(1.72, 0.08, 1.22, 3, 0.03);
+const trimGeo = new RoundedBoxGeometry(1.67, 0.025, 1.17, 3, 0.01);
+const capMat = new THREE.MeshPhysicalMaterial({ color: tint(C.bg, 0xffffff, 0.3), roughness: 0.45, clearcoat: 0.3, clearcoatRoughness: 0.4 });
+
+const sculptures = [];
+
+function makePedestal(x, i) {
+  if (i % 2 === 1) {
+    // burgundy wall panel behind alternate pieces, so glass and gilt have something to read against
+    const panel = new THREE.Mesh(new RoundedBoxGeometry(2.5, 2.5, 0.05, 3, 0.02), new THREE.MeshStandardMaterial({ color: tint(C.accent, 0x000000, 0.3), roughness: 1 }));
+    panel.position.set(x, 2.0, -1.565);
+    panel.receiveShadow = true;
+    scene.add(panel);
+  }
+  const g = new THREE.Group();
+  const body = new THREE.Mesh(pedestalGeo, pedestalMat);
+  body.position.y = 0.6; body.castShadow = body.receiveShadow = true;
+  const cap = new THREE.Mesh(capGeo, capMat);
+  const trim = new THREE.Mesh(trimGeo, brass);
+  trim.position.y = 1.112; g.add(trim);
+  cap.position.y = 1.15; cap.castShadow = cap.receiveShadow = true;
+  const base = new THREE.Mesh(baseGeo, brassDark);
+  base.position.y = 0.04; base.castShadow = base.receiveShadow = true;
+  g.add(body, cap, base);
+  g.position.x = x;
+  scene.add(g);
+
+  // a pool of light on the wall and the piece
+  const spot = new THREE.SpotLight(0xfff0dc, 48, 10, 0.4, 0.75, 1.5);
+  spot.position.set(x + 0.2, 5.2, 1.4);
+  spot.target.position.set(x, 1.0, -0.9);
+  scene.add(spot, spot.target);
+  return g;
+}
+
+// ---------- exhibit kit: materials + helpers ----------
+const M = {
+  jointBlue: new THREE.MeshPhysicalMaterial({ color: 0xb4bec4, metalness: 0.35, roughness: 0.32, clearcoat: 0.6, clearcoatRoughness: 0.2 }),
+  tube: new THREE.MeshPhysicalMaterial({ color: 0xd4d6d6, metalness: 0.7, roughness: 0.28, clearcoat: 0.3 }),
+  cap: new THREE.MeshPhysicalMaterial({ color: 0x2b2725, roughness: 0.42, clearcoat: 0.6, clearcoatRoughness: 0.3 }),
+  wood: new THREE.MeshStandardMaterial({ color: tint(C.brown, C.gold, 0.35), roughness: 0.5 }),
+  woodDark: new THREE.MeshStandardMaterial({ color: tint(C.brown, C.text, 0.55), roughness: 0.48 }),
+  cable: new THREE.MeshPhysicalMaterial({ color: C.accent, roughness: 0.42, clearcoat: 0.5, clearcoatRoughness: 0.3 }),
+  plaster: new THREE.MeshStandardMaterial({ color: tint(C.bg, 0xffffff, 0.45), roughness: 0.8 }),
+  ground: new THREE.MeshStandardMaterial({ color: tint(C.gold, C.bg, 0.35), roughness: 0.9 }),
+  path: new THREE.MeshStandardMaterial({ color: tint(C.bg, 0xffffff, 0.15), roughness: 0.85 }),
+  roofA: new THREE.MeshPhysicalMaterial({ color: C.accent, roughness: 0.55, clearcoat: 0.3 }),
+  roofB: new THREE.MeshPhysicalMaterial({ color: C.brown, roughness: 0.55, clearcoat: 0.3 }),
+  roofC: new THREE.MeshPhysicalMaterial({ color: tint(C.gold, C.brown, 0.35), roughness: 0.55, clearcoat: 0.3 }),
+  leafGold: new THREE.MeshStandardMaterial({ color: C.gold, roughness: 0.7 }),
+  leafRed: new THREE.MeshStandardMaterial({ color: tint(C.accent, C.brown, 0.3), roughness: 0.7 }),
+  leafBrown: new THREE.MeshStandardMaterial({ color: tint(C.brown, C.gold, 0.3), roughness: 0.7 }),
+  window: new THREE.MeshStandardMaterial({ color: tint(C.gold, 0xffffff, 0.3), emissive: tint(C.gold, 0xffffff, 0.2), emissiveIntensity: 0.35, roughness: 0.4 }),
+  skin: new THREE.MeshPhysicalMaterial({ color: tint(C.bg, C.brown, 0.15), roughness: 0.5, clearcoat: 0.3 }),
+  card: new THREE.MeshPhysicalMaterial({ color: tint(C.bg, 0xffffff, 0.7), roughness: 0.45, clearcoat: 0.4 }),
+  ghost: new THREE.MeshPhysicalMaterial({ color: tint(C.accent, C.bg, 0.35), roughness: 0.2, transparent: true, opacity: 0.42, depthWrite: false, clearcoat: 1 }),
+  glaze: c => new THREE.MeshPhysicalMaterial({ color: c, roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.08 }),
+  glass: new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.04, metalness: 0, transparent: true, opacity: 0.1, depthWrite: false, clearcoat: 1, clearcoatRoughness: 0.02, specularIntensity: 1 }),
+};
+
+function mesh(geo, mat, parent, pos, rot) {
+  const m = new THREE.Mesh(geo, mat);
+  m.castShadow = m.receiveShadow = true;
+  if (pos) m.position.set(...pos);
+  if (rot) m.rotation.set(...rot);
+  parent.add(m);
+  return m;
+}
+const UP = new THREE.Vector3(0, 1, 0);
+function rod(a, b, r, mat, parent, seg = 12) {
+  const d = b.clone().sub(a);
+  const m = mesh(new THREE.CylinderGeometry(r, r, d.length(), seg), mat, parent);
+  m.position.copy(a).addScaledVector(d, 0.5);
+  m.quaternion.setFromUnitVectors(UP, d.normalize());
+  return m;
+}
+// a cylinder with bevelled (rounded) rims, like a Blender bevel modifier — axis along Y
+function rcyl(r, h, b = Math.min(r, h / 2) * 0.35, seg = 48) {
+  const pts = [new THREE.Vector2(0, -h / 2)];
+  for (let i = 0; i <= 6; i++) { const a = -Math.PI / 2 + i / 6 * Math.PI / 2; pts.push(new THREE.Vector2(r - b + Math.cos(a) * b, -h / 2 + b + Math.sin(a) * b)); }
+  for (let i = 0; i <= 6; i++) { const a = i / 6 * Math.PI / 2; pts.push(new THREE.Vector2(r - b + Math.cos(a) * b, h / 2 - b + Math.sin(a) * b)); }
+  pts.push(new THREE.Vector2(0, h / 2));
+  return new THREE.LatheGeometry(pts, seg);
+}
+const rbox = (w, h, d, r = Math.min(w, h, d) * 0.2) => new RoundedBoxGeometry(w, h, d, 3, r);
+function textTexture(lines, w = 512, h = 192, bg = null) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const x = c.getContext('2d');
+  if (bg) { x.fillStyle = bg; x.fillRect(0, 0, w, h); }
+  x.textAlign = 'center'; x.textBaseline = 'middle';
+  for (const l of lines) { x.font = l.font; x.fillStyle = l.color; x.fillText(l.text, w / 2, l.y * h); }
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
+  return t;
+}
+
+// ---------- 0 · WireCraft: a UR5-style arm routing a cable through clips ----------
+function wirecraft() {
+  const g = new THREE.Group();
+  const TOP = 0.05;
+  mesh(rbox(1.42, 0.05, 0.82, 0.02), M.wood, g, [0, 0.025, 0]);
+  // a few screw heads on the fixture board
+  const screw = rcyl(0.011, 0.006);
+  for (const [sx, sz] of [[-0.66, -0.36], [0.66, -0.36], [-0.66, 0.36], [0.66, 0.36]]) mesh(screw, brassDark, g, [sx, TOP + 0.003, sz]);
+
+  // routing clips: a dark block with two brass posts either side of the cable
+  const clips = [[-0.3, 0.25], [-0.04, 0.3], [0.2, 0.22], [0.45, 0.27]].map(([x, z]) => new THREE.Vector3(x, TOP + 0.036, z));
+  const anchor = new THREE.Vector3(-0.58, TOP + 0.03, 0.27);
+  const postGeo = rcyl(0.008, 0.06, 0.003, 20), knob = new THREE.SphereGeometry(0.0095, 20, 14), blockGeo = rbox(0.085, 0.02, 0.05, 0.007);
+  clips.forEach((c, i) => {
+    const prev = i ? clips[i - 1] : anchor, next = clips[i + 1] ?? c.clone().add(new THREE.Vector3(0.2, 0, 0));
+    const d = next.clone().sub(prev).setY(0).normalize();
+    const n = new THREE.Vector3(-d.z, 0, d.x);
+    mesh(blockGeo, M.cap, g, [c.x, TOP + 0.01, c.z], [0, -Math.atan2(n.z, n.x), 0]);
+    for (const s of [-1, 1]) {
+      const p = c.clone().addScaledVector(n, 0.023 * s);
+      mesh(postGeo, brass, g, [p.x, TOP + 0.05, p.z]);
+      mesh(knob, brass, g, [p.x, TOP + 0.082, p.z]);
+    }
+  });
+  // terminal block the cable comes out of
+  mesh(rbox(0.09, 0.06, 0.08, 0.012), M.cap, g, [anchor.x - 0.02, TOP + 0.03, anchor.z]);
+  mesh(rcyl(0.016, 0.02), brass, g, [anchor.x + 0.028, anchor.y, anchor.z], [0, 0, Math.PI / 2]);
+
+  // --- the arm ---
+  const B = new THREE.Vector3(-0.27, TOP, -0.2);
+  const L1 = 0.44, L2 = 0.4;
+  const root = new THREE.Group(); root.position.copy(B); g.add(root);
+  mesh(rcyl(0.075, 0.03), M.cap, root, [0, 0.015, 0]);
+  mesh(rcyl(0.058, 0.095), M.jointBlue, root, [0, 0.077, 0]);
+  const yaw = new THREE.Group(); yaw.position.y = 0.125; root.add(yaw);
+  mesh(rcyl(0.059, 0.016), M.cap, yaw, [0, 0, 0]);
+  const SH_Y = 0.055;
+  // shoulder: horizontal housing, dark cap on its outer face
+  const housing = (parent, r, len, z, capOut = 1) => {
+    mesh(rcyl(r, len), M.jointBlue, parent, [0, 0, z], [Math.PI / 2, 0, 0]);
+    mesh(rcyl(r * 0.92, 0.016), M.cap, parent, [0, 0, z + capOut * (len / 2 + 0.004)], [Math.PI / 2, 0, 0]);
+  };
+  const shoulder = new THREE.Group(); shoulder.position.y = SH_Y; yaw.add(shoulder);
+  housing(shoulder, 0.054, 0.13, 0.06);
+  const upper = new THREE.Group(); shoulder.add(upper);
+  mesh(rcyl(0.034, L1 - 0.06, 0.006), M.tube, upper, [0, L1 / 2, 0.105]);
+  const elbow = new THREE.Group(); elbow.position.y = L1; upper.add(elbow);
+  housing(elbow, 0.046, 0.13, 0.06, -1);
+  const fore = new THREE.Group(); elbow.add(fore);
+  mesh(rcyl(0.028, L2 - 0.05, 0.005), M.tube, fore, [0, L2 / 2, 0.015]);
+  const wrist = new THREE.Group(); wrist.position.y = L2; fore.add(wrist);
+  housing(wrist, 0.036, 0.1, 0.045);
+  mesh(rcyl(0.034, 0.085), M.jointBlue, wrist, [0, 0.068, 0.045], [0, 0, Math.PI / 2]);           // wrist 2
+  mesh(rcyl(0.031, 0.014), M.cap, wrist, [0.048, 0.068, 0.045], [0, 0, Math.PI / 2]);
+  mesh(rcyl(0.031, 0.05), M.jointBlue, wrist, [0, 0.128, 0.045]);                                  // wrist 3
+  mesh(rcyl(0.029, 0.014), M.cap, wrist, [0, 0.158, 0.045]);
+  // two-finger gripper
+  mesh(rbox(0.07, 0.035, 0.045, 0.01), M.cap, wrist, [0, 0.182, 0.045]);
+  for (const s of [-1, 1]) mesh(rbox(0.013, 0.055, 0.032, 0.005), M.tube, wrist, [s * 0.017, 0.222, 0.045]);
+  const tip = new THREE.Object3D(); tip.position.set(0, 0.238, 0.045); wrist.add(tip);
+
+  const setPose = (th, r, h) => {
+    yaw.rotation.y = th;
+    const d = Math.hypot(r, h), a = (L1 * L1 - L2 * L2 + d * d) / (2 * d), k = Math.sqrt(Math.max(0, L1 * L1 - a * a));
+    const E = new THREE.Vector2(r * a / d - h * k / d, h * a / d + r * k / d);
+    upper.rotation.z = Math.atan2(-E.x, E.y);
+    const abs2 = Math.atan2(-(r - E.x), h - E.y);
+    fore.rotation.z = abs2 - upper.rotation.z;
+    wrist.rotation.z = Math.PI - abs2;
+  };
+  const tp = new THREE.Vector3();
+  const reach = T => {
+    let th = Math.atan2(-(T.z - B.z), T.x - B.x), r = Math.hypot(T.x - B.x, T.z - B.z), h = T.y - B.y - 0.125 - SH_Y + 0.238;
+    for (let it = 0; it < 10; it++) {
+      setPose(th, r, h);
+      g.updateMatrixWorld(true);
+      tip.getWorldPosition(tp);
+      const inv = g.matrixWorld.clone().invert(); tp.applyMatrix4(inv);
+      th += Math.atan2(-(T.z - B.z), T.x - B.x) - Math.atan2(-(tp.z - B.z), tp.x - B.x);
+      r += Math.hypot(T.x - B.x, T.z - B.z) - Math.hypot(tp.x - B.x, tp.z - B.z);
+      h += T.y - tp.y;
+    }
+    return tp.clone();
+  };
+
+  // --- the cable: from the terminal block, sagging through three clips, up into the gripper ---
+  let cable = null;
+  const sag = (a, b) => a.clone().lerp(b, 0.5).setY(TOP + 0.014);
+  const buildCable = held => {
+    const c3 = clips[2], c4 = clips[3];
+    const pts = [anchor.clone().setX(anchor.x - 0.01), anchor.clone().setX(anchor.x + 0.04),
+      sag(anchor, clips[0]), clips[0], sag(clips[0], clips[1]), clips[1], sag(clips[1], clips[2]), c3,
+      c3.clone().lerp(c4, 0.3).setY(TOP + 0.07), held.clone().add(new THREE.Vector3(-0.025, -0.07, 0)), held.clone().add(new THREE.Vector3(0, -0.012, 0)), held.clone().add(new THREE.Vector3(0, 0.02, 0))];
+    const geo = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, false, 'centripetal'), 320, 0.0105, 14, false);
+    if (cable) { cable.geometry.dispose(); cable.geometry = geo; } else cable = mesh(geo, M.cable, g);
+  };
+  const HOME = new THREE.Vector3(0.34, TOP + 0.17, 0.255);
+  const hold = new THREE.Vector3();
+  const pose = t => {
+    hold.copy(HOME).add(new THREE.Vector3(0.035 * Math.sin(t * 0.7), 0.025 * Math.sin(t * 1.1 + 1), 0));
+    buildCable(reach(hold));
+  };
+  pose(FROZEN_T);
+  g.userData.tick = (t, near) => { if (near > 0.01 && !REDUCED) pose(t); };
+  return g;
+}
+
+// ---------- 1 · Identity Matrix: a little town square, one resident offline ----------
+function identity() {
+  const g = new THREE.Group();
+  mesh(rbox(1.46, 0.07, 0.98, 0.025), M.woodDark, g, [0, 0.035, 0]);
+  const TOP = 0.085;
+  mesh(rbox(1.4, 0.03, 0.92, 0.012), M.ground, g, [0, 0.07, 0]);
+  // plaza + fountain
+  const P = new THREE.Vector3(0.02, TOP, 0.1);
+  mesh(rcyl(0.27, 0.012, 0.005, 96), M.path, g, [P.x, TOP + 0.003, P.z]);
+  mesh(rcyl(0.085, 0.035, 0.01), M.plaster, g, [P.x, TOP + 0.02, P.z]);
+  mesh(rcyl(0.07, 0.006), new THREE.MeshPhysicalMaterial({ color: tint(C.bg, 0xffffff, 0.5), roughness: 0.05, transmission: 0, clearcoat: 1, metalness: 0.2 }), g, [P.x, TOP + 0.036, P.z]);
+  mesh(rcyl(0.018, 0.07), M.plaster, g, [P.x, TOP + 0.07, P.z]);
+  mesh(new THREE.SphereGeometry(0.022, 32, 20), brass, g, [P.x, TOP + 0.112, P.z]);
+
+  // houses along the back, paths to their doors
+  const houses = [[-0.46, -0.26, 0.26, 0.2, M.roofA], [0.04, -0.31, 0.3, 0.22, M.roofB], [0.5, -0.24, 0.24, 0.19, M.roofC]];
+  houses.forEach(([x, z, w, h, roofMat], i) => {
+    const d = 0.2;
+    mesh(rbox(w, h, d, 0.02), M.plaster, g, [x, TOP + h / 2, z]);
+    const s = new THREE.Shape(); s.moveTo(-w / 2 - 0.02, 0); s.lineTo(w / 2 + 0.02, 0); s.lineTo(0, 0.13); s.closePath();
+    const roofGeo = new THREE.ExtrudeGeometry(s, { depth: d + 0.02, bevelEnabled: true, bevelThickness: 0.012, bevelSize: 0.012, bevelSegments: 4, curveSegments: 4 });
+    roofGeo.translate(0, 0, -(d + 0.02) / 2);
+    mesh(roofGeo, roofMat, g, [x, TOP + h + 0.004, z]);
+    mesh(rbox(0.05, 0.085, 0.012, 0.005), M.woodDark, g, [x, TOP + 0.043, z + d / 2 + 0.003]);
+    for (const s2 of [-1, 1]) mesh(rbox(0.045, 0.045, 0.01, 0.006), M.window, g, [x + s2 * w * 0.3, TOP + h * 0.62, z + d / 2 + 0.003]);
+    if (i === 1) mesh(rbox(0.04, 0.09, 0.04, 0.008), M.plaster, g, [x + 0.08, TOP + h + 0.1, z - 0.03]);
+    // path from plaza edge to the door
+    const door = new THREE.Vector3(x, TOP, z + d / 2 + 0.05);
+    const toP = P.clone().sub(door).setY(0); const len = toP.length() - 0.25;
+    const pm = mesh(rbox(0.075, 0.008, len, 0.003), M.path, g);
+    pm.position.copy(door).addScaledVector(toP.normalize(), len / 2).setY(TOP + 0.003);
+    pm.rotation.y = Math.atan2(toP.x, toP.z);
+  });
+  // a path out the front
+  mesh(rbox(0.08, 0.008, 0.2, 0.003), M.path, g, [P.x + 0.05, TOP + 0.003, 0.45], [0, 0.2, 0]);
+
+  // autumn trees, bench and lamps
+  const blob = new THREE.IcosahedronGeometry(1, 5);
+  const tree = (x, z, s, mat) => {
+    mesh(rcyl(0.012 * s, 0.1 * s), M.woodDark, g, [x, TOP + 0.05 * s, z]);
+    [[0, 0.14, 0, 0.065], [0.03, 0.12, 0.02, 0.05], [-0.028, 0.125, -0.01, 0.048], [0.005, 0.18, 0.005, 0.045]].forEach(([dx, dy, dz, r]) => {
+      const m = mesh(blob, mat, g, [x + dx * s, TOP + dy * s, z + dz * s]); m.scale.setScalar(r * s);
+    });
+  };
+  tree(-0.62, 0.05, 1.05, M.leafGold); tree(-0.6, 0.33, 0.85, M.leafRed); tree(0.64, 0.12, 1.0, M.leafRed); tree(0.6, 0.38, 0.8, M.leafGold); tree(-0.2, -0.36, 0.75, M.leafBrown); tree(0.3, -0.38, 0.7, M.leafGold);
+  const bench = new THREE.Group(); bench.position.set(-0.3, TOP, 0.3); bench.rotation.y = 0.5; g.add(bench);
+  mesh(rbox(0.13, 0.012, 0.04, 0.004), M.woodDark, bench, [0, 0.032, 0]);
+  mesh(rbox(0.13, 0.03, 0.008, 0.003), M.woodDark, bench, [0, 0.055, -0.02]);
+  for (const s of [-1, 1]) mesh(rbox(0.008, 0.03, 0.035, 0.002), M.cap, bench, [s * 0.055, 0.015, 0]);
+  const lampGlow = new THREE.MeshStandardMaterial({ color: tint(C.gold, 0xffffff, 0.5), emissive: tint(C.gold, 0xffffff, 0.4), emissiveIntensity: 0.8 });
+  for (const [lx, lz] of [[-0.24, -0.06], [0.3, -0.02]]) {
+    mesh(rcyl(0.005, 0.15, 0.002, 12), M.cap, g, [lx, TOP + 0.075, lz]);
+    mesh(new THREE.SphereGeometry(0.016, 20, 14), lampGlow, g, [lx, TOP + 0.158, lz]);
+  }
+
+  // residents: rounded figures; one is offline (translucent) and its agent keeps walking
+  const bodyGeo = new THREE.CapsuleGeometry(0.026, 0.04, 8, 24), headGeo = new THREE.SphereGeometry(0.025, 28, 20);
+  const figure = (x, z, mat, faceTo, ghost = false) => {
+    const f = new THREE.Group(); f.position.set(x, TOP, z); g.add(f);
+    const b = mesh(bodyGeo, ghost ? M.ghost : mat, f, [0, 0.046, 0]);
+    const h = mesh(headGeo, ghost ? M.ghost : M.skin, f, [0, 0.113, 0]);
+    if (ghost) b.castShadow = h.castShadow = false;
+    if (faceTo) f.rotation.y = Math.atan2(faceTo[0] - x, faceTo[1] - z);
+    return f;
+  };
+  const red = M.glaze(C.accent), gold = M.glaze(C.gold), brown = M.glaze(C.brown), cream = M.glaze(tint(C.bg, 0xffffff, 0.2));
+  figure(-0.17, 0.16, red, [-0.05, 0.22]); figure(-0.05, 0.23, gold, [-0.17, 0.16]);
+  figure(0.24, 0.24, brown, [0.32, 0.12]); figure(0.33, 0.13, cream, [0.24, 0.24]);
+  figure(-0.42, 0.02, gold, [-0.3, 0.3]);
+  const offline = figure(0.13, 0.36, null, [0.16, 0.5], true);
+  // a dashed ring at the offline figure's feet
+  const ringMat = new THREE.MeshStandardMaterial({ color: C.gold, roughness: 0.4, metalness: 0.6 });
+  for (let k = 0; k < 12; k++) {
+    const seg = mesh(new THREE.TorusGeometry(0.045, 0.0025, 6, 8, Math.PI / 12), ringMat, offline, [0, 0.003, 0], [Math.PI / 2, 0, k * Math.PI / 6]);
+    seg.castShadow = false;
+  }
+
+  // speech bubbles: small cards with gold dots and a tail
+  const bubbles = [];
+  const bubble = (x, y, z, s = 1, dim = false) => {
+    const b = new THREE.Group(); b.position.set(x, TOP + y, z); b.scale.setScalar(s); g.add(b);
+    const mat = dim ? M.ghost : M.card;
+    mesh(rbox(0.11, 0.06, 0.014, 0.013), mat, b);
+    const tail = mesh(new THREE.ConeGeometry(0.012, 0.022, 16), mat, b, [-0.025, -0.038, 0], [Math.PI, 0, 0.3]);
+    const dot = new THREE.SphereGeometry(0.0075, 16, 12);
+    for (let k = -1; k <= 1; k++) mesh(dot, dim ? ringMat : brassDark, b, [k * 0.024, 0, 0.009]);
+    if (dim) b.traverse(o => { o.castShadow = false; });
+    bubbles.push(b);
+    return b;
+  };
+  bubble(-0.11, 0.21, 0.19); bubble(0.29, 0.22, 0.18, 0.9); bubble(0.17, 0.22, 0.36, 0.85, true);
+
+  g.userData.tick = t => {
+    if (REDUCED) return;
+    bubbles.forEach((b, k) => { b.position.y = TOP + 0.21 + 0.006 * Math.sin(t * 1.6 + k * 2); });
+    offline.position.x = 0.13 + 0.012 * Math.sin(t * 0.5);
+    offline.position.z = 0.36 + 0.04 * Math.sin(t * 0.5);
+  };
+  return g;
+}
+
+// ---------- 2 · Heimer Academy: the winner's cup, and a node-link graph in brass ----------
+function heimer() {
+  const g = new THREE.Group();
+  // trophy on a wooden plinth with an engraved plate
+  const T = new THREE.Group(); T.position.set(-0.3, 0, 0.02); g.add(T);
+  mesh(rbox(0.3, 0.13, 0.3, 0.018), M.woodDark, T, [0, 0.065, 0]);
+  const plateTex = textTexture([
+    { text: '1st', font: 'italic 116px Georgia, "Liberation Serif", serif', color: '#5b3a1c', y: 0.42 },
+    { text: 'HEIMER ACADEMY', font: '600 30px system-ui, sans-serif', color: '#5b3a1c', y: 0.83 },
+  ], 512, 256, '#c9a46a');
+  const plate = mesh(rbox(0.2, 0.085, 0.008, 0.003), [brass, brass, brass, brass, new THREE.MeshPhysicalMaterial({ map: plateTex, metalness: 0.75, roughness: 0.35, clearcoat: 0.4 }), brass], T, [0, 0.065, 0.152]);
+  plate.material[4].bumpMap = plateTex; plate.material[4].bumpScale = 2;
+  const cupPts = new THREE.SplineCurve([
+    [0.001, 0.13], [0.1, 0.13], [0.1, 0.15], [0.07, 0.16], [0.035, 0.18], [0.02, 0.22], [0.018, 0.28], [0.036, 0.295], [0.02, 0.31],
+    [0.05, 0.33], [0.1, 0.38], [0.125, 0.45], [0.13, 0.5], [0.122, 0.505], [0.112, 0.47], [0.085, 0.4], [0.03, 0.35], [0.001, 0.345],
+  ].map(([x, y]) => new THREE.Vector2(x, y))).getPoints(220);
+  const cup = mesh(new THREE.LatheGeometry(cupPts, 96), brass, T);
+  for (const s of [-1, 1]) {
+    const hnd = mesh(new THREE.TorusGeometry(0.052, 0.011, 16, 48, Math.PI), brass, T, [s * 0.112, 0.43, 0], [0, 0, -s * Math.PI / 2]);
+    hnd.scale.set(1, 0.85, 1);
+  }
+
+  // the graph: three communities of spheres on thin rods, one recommendation path in gold
+  const G = new THREE.Group(); G.position.set(0.3, 0, 0.0); g.add(G);
+  mesh(rcyl(0.16, 0.03, 0.008, 64), M.woodDark, G, [0, 0.015, 0]);
+  mesh(rcyl(0.13, 0.008, 0.003, 64), brassDark, G, [0, 0.033, 0]);
+  const spin = new THREE.Group(); G.add(spin);
+  const rnd = mulberry(11);
+  const centers = [new THREE.Vector3(-0.1, 0.33, 0.04), new THREE.Vector3(0.1, 0.45, -0.05), new THREE.Vector3(0.07, 0.22, 0.08)];
+  const comMat = [M.glaze(tint(C.bg, 0xffffff, 0.2)), M.glaze(C.brown), M.glaze(C.accent)];
+  const nodes = [];
+  centers.forEach((c, ci) => {
+    for (let k = 0; k < 7; k++) {  // 7 nodes per community: index ci*7 is its hub
+      const v = k === 0 ? c.clone() : c.clone().add(new THREE.Vector3(rnd() - 0.5, rnd() - 0.5, rnd() - 0.5).normalize().multiplyScalar(0.055 + rnd() * 0.04));
+      nodes.push({ p: v, c: ci, hub: k === 0 });
+    }
+  });
+  const edges = new Set();
+  const key2 = (a, b) => a < b ? `${a}-${b}` : `${b}-${a}`;
+  nodes.forEach((n, i) => {
+    const near = nodes.map((m, j) => [j, m.p.distanceTo(n.p)]).filter(([j]) => j !== i && nodes[j].c === n.c).sort((a, b) => a[1] - b[1]);
+    near.slice(0, 2).forEach(([j]) => edges.add(key2(i, j)));
+    if (!n.hub) edges.add(key2(i, n.c * 7));
+  });
+  [[2, 9], [12, 18], [5, 16]].forEach(([a, b]) => edges.add(key2(a, b)));
+  // recommendation path: a node in one community → hub → bridge → into another
+  const path = [3, 0, 2, 9, 7, 12, 18];
+  const pathEdges = new Set(); for (let i = 0; i < path.length - 1; i++) { pathEdges.add(key2(path[i], path[i + 1])); edges.add(key2(path[i], path[i + 1])); }
+  const goldGlow = new THREE.MeshPhysicalMaterial({ color: tint(C.gold, 0xffffff, 0.15), metalness: 1, roughness: 0.22, emissive: C.gold, emissiveIntensity: 0.15, clearcoat: 0.5 });
+  const rodMat = new THREE.MeshStandardMaterial({ color: tint(C.brown, C.text, 0.4), metalness: 0.6, roughness: 0.4 });
+  edges.forEach(e => {
+    const [a, b] = e.split('-').map(Number);
+    const on = pathEdges.has(e);
+    rod(nodes[a].p, nodes[b].p, on ? 0.0045 : 0.0022, on ? goldGlow : rodMat, spin, 10);
+  });
+  nodes.forEach((n, i) => mesh(new THREE.SphereGeometry(n.hub ? 0.024 : 0.016, 28, 20), path.includes(i) ? goldGlow : comMat[n.c], spin, n.p.toArray()));
+  // support stem from the base into the lowest community's hub
+  rod(new THREE.Vector3(0, 0.035, 0), nodes[14].p, 0.0045, brassDark, spin, 14);
+  g.userData.tick = t => { if (!REDUCED) spin.rotation.y = t * 0.25; goldGlow.emissiveIntensity = 0.12 + (REDUCED ? 0 : 0.08 * (0.5 + 0.5 * Math.sin(t * 2))); };
+  g.userData.tick(FROZEN_T);
+  g.scale.setScalar(1.22);
+  return g;
+}
+
+// ---------- 3 · Flow Matching: a glass case with beads frozen along their probability path ----------
+function flow() {
+  const g = new THREE.Group();
+  const W = 1.16, D = 0.5, H = 0.48, Y0 = 0.065;
+  mesh(rbox(W + 0.08, Y0, D + 0.08, 0.018), M.woodDark, g, [0, Y0 / 2, 0]);
+  mesh(rbox(W, 0.008, D, 0.003), M.plaster, g, [0, Y0 + 0.004, 0]);
+  // glass panes + brass frame
+  const glass = new THREE.Mesh(new THREE.BoxGeometry(W, H, D), M.glass);
+  glass.position.set(0, Y0 + H / 2, 0); glass.renderOrder = 2; g.add(glass);
+  const xs = [-W / 2, W / 2], ys = [Y0, Y0 + H], zs = [-D / 2, D / 2];
+  const fr = 0.007;
+  for (const y of ys) for (const z of zs) rod(new THREE.Vector3(-W / 2, y, z), new THREE.Vector3(W / 2, y, z), fr, brass, g);
+  for (const x of xs) for (const z of zs) rod(new THREE.Vector3(x, Y0, z), new THREE.Vector3(x, Y0 + H, z), fr, brass, g);
+  for (const x of xs) for (const y of ys) rod(new THREE.Vector3(x, y, -D / 2), new THREE.Vector3(x, y, D / 2), fr, brass, g);
+
+  // source: a 3D Gaussian blob; target: a clean ring. pair them by angle so paths stay untangled
+  const rnd = mulberry(5);
+  const gauss = () => { let u = 0, v = 0; while (!u) u = rnd(); while (!v) v = rnd(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); };
+  const S = new THREE.Vector3(-0.33, Y0 + 0.24, 0), Tc = new THREE.Vector3(0.33, Y0 + 0.24, 0), R = 0.13, SIG = 0.055;
+  const clampG = () => THREE.MathUtils.clamp(gauss(), -2.4, 2.4) * SIG;
+  const N = 64;
+  const src = Array.from({ length: N }, () => S.clone().add(new THREE.Vector3(clampG(), clampG(), clampG() * 0.8)));
+  src.sort((a, b) => Math.atan2(a.y - S.y, a.x - S.x) - Math.atan2(b.y - S.y, b.x - S.x));
+  const angs = src.map(p => Math.atan2(p.y - S.y, p.x - S.x)).sort((a, b) => a - b);
+  const tgt = angs.map((a, i) => Tc.clone().add(new THREE.Vector3(Math.cos(a) * R, Math.sin(a) * R, (rnd() - 0.5) * 0.03)));
+  const at = (i, t) => src[i].clone().lerp(tgt[i], t).add(new THREE.Vector3(0, 0.03 * Math.sin(Math.PI * t), 0.02 * Math.sin(Math.PI * t) * Math.sign(src[i].z - S.z)));
+
+  const wires = [];
+  for (let i = 0; i < N; i++) {
+    const pts = Array.from({ length: 13 }, (_, k) => at(i, k / 12));
+    wires.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 40, 0.0014, 5, false));
+  }
+  const wireMat = new THREE.MeshPhysicalMaterial({ color: tint(C.gold, C.brown, 0.3), metalness: 0.8, roughness: 0.35, transparent: true, opacity: 0.75 });
+  const wm = new THREE.Mesh(mergeGeometries(wires), wireMat); wm.castShadow = true; g.add(wm);
+
+  const ts = [0, 0.2, 0.4, 0.6, 0.8, 1];
+  const extra = 140;
+  const beads = new THREE.InstancedMesh(new THREE.SphereGeometry(0.0075, 16, 12), new THREE.MeshPhysicalMaterial({ roughness: 0.25, clearcoat: 1, clearcoatRoughness: 0.1 }), N * ts.length + extra);
+  beads.castShadow = true;
+  const mtx = new THREE.Matrix4(), col = new THREE.Color(), cA = new THREE.Color(C.accent), cB = tint(C.gold, 0xffffff, 0.1);
+  let k = 0;
+  for (let i = 0; i < N; i++) for (const t of ts) {
+    const s = t === 0 || t === 1 ? 1 : 0.7;
+    mtx.makeScale(s, s, s).setPosition(at(i, t));
+    beads.setMatrixAt(k, mtx); beads.setColorAt(k++, col.copy(cA).lerp(cB, t));
+  }
+  for (let e = 0; e < extra; e++) {
+    const p = e < extra * 0.6 ? S.clone().add(new THREE.Vector3(clampG(), clampG(), clampG() * 0.8))
+      : (a => Tc.clone().add(new THREE.Vector3(Math.cos(a) * R, Math.sin(a) * R, (rnd() - 0.5) * 0.03)))(rnd() * Math.PI * 2);
+    const tt = e < extra * 0.6 ? 0 : 1;
+    mtx.makeScale(0.85, 0.85, 0.85).setPosition(p);
+    beads.setMatrixAt(k, mtx); beads.setColorAt(k++, col.copy(cA).lerp(cB, tt));
+  }
+  g.add(beads);
+
+  // small engraved tags on the base: t = 0, p_t(x), t = 1
+  const tag = (text, x, w = 0.12) => {
+    const tex = textTexture([{ text, font: 'italic 84px Georgia, "Liberation Serif", serif', color: '#4a2f17', y: 0.55 }], 512, 160, '#c9a46a');
+    mesh(rbox(w, 0.032, 0.006, 0.002), [brass, brass, brass, brass, new THREE.MeshPhysicalMaterial({ map: tex, metalness: 0.7, roughness: 0.35 }), brass], g, [x, Y0 / 2, (D + 0.08) / 2 + 0.003]);
+  };
+  tag('t = 0', S.x); tag('pₜ(x)', 0, 0.14); tag('t = 1', Tc.x);
+  return g;
+}
+
+function mulberry(a) { return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+
+[wirecraft, identity, heimer, flow].forEach((make, i) => {
+  const x = i * SPACING;
+  makePedestal(x, i);
+  const s = make();
+  s.position.set(x, 1.18, 0);
+  scene.add(s);
+  sculptures.push(s);
+});
+
+// ---------- velvet rope in front ----------
+const velvet = new THREE.MeshPhysicalMaterial({ color: tint(C.accent, 0x000000, 0.25), roughness: 0.9, sheen: 1, sheenRoughness: 0.5, sheenColor: tint(C.accent, C.gold, 0.35) });
+{
+  const postGeo = new THREE.CylinderGeometry(0.025, 0.03, 0.72, 20);
+  const knobGeo = new THREE.SphereGeometry(0.05, 24, 16);
+  const footGeo = new THREE.CylinderGeometry(0.14, 0.16, 0.04, 40);
+  const postXs = [];
+  for (let x = -SPACING / 2 - SPACING; x <= SPACING * (PIECES.length - 1) + SPACING * 1.5 + 0.01; x += SPACING) postXs.push(x);
+  const Z = 1.5;
+  for (const x of postXs) {
+    const p = new THREE.Mesh(postGeo, brass); p.position.set(x, 0.38, Z); p.castShadow = true;
+    const k = new THREE.Mesh(knobGeo, brass); k.position.set(x, 0.77, Z); k.castShadow = true;
+    const f = new THREE.Mesh(footGeo, brass); f.position.set(x, 0.02, Z); f.castShadow = f.receiveShadow = true;
+    scene.add(p, k, f);
+  }
+  for (let i = 0; i < postXs.length - 1; i++) {
+    const a = postXs[i], b = postXs[i + 1];
+    const curve = new THREE.CatmullRomCurve3([0, 0.25, 0.5, 0.75, 1].map(t => {
+      const sag = 0.26 * Math.sin(Math.PI * t);
+      return new THREE.Vector3(a + 0.06 + (b - a - 0.12) * t, 0.72 - sag, Z);
+    }));
+    const rope = new THREE.Mesh(new THREE.TubeGeometry(curve, 64, 0.03, 16, false), velvet);
+    rope.castShadow = true;
+    scene.add(rope);
+  }
+}
+
+// ---------- a velvet bench, off to the side between pieces ----------
+{
+  const bench = new THREE.Group();
+  const cushion = new THREE.Mesh(new RoundedBoxGeometry(1.5, 0.16, 0.5, 4, 0.07), velvet);
+  cushion.position.y = 0.46; cushion.castShadow = cushion.receiveShadow = true;
+  bench.add(cushion);
+  const legGeo = new THREE.CylinderGeometry(0.022, 0.016, 0.38, 14);
+  for (const [lx, lz] of [[-0.66, -0.19], [0.66, -0.19], [-0.66, 0.19], [0.66, 0.19]]) {
+    const l = new THREE.Mesh(legGeo, brass); l.position.set(lx, 0.19, lz); l.castShadow = true; bench.add(l);
+  }
+  bench.position.set(SPACING * 1.5, 0, 2.6);
+  scene.add(bench);
+}
+
+// ---------- UI ----------
+const label = document.getElementById('label');
+const dots = document.getElementById('dots');
+const scrollEl = document.getElementById('scroll');
+PIECES.forEach((p, i) => {
+  const b = document.createElement('button');
+  b.setAttribute('aria-label', p.title);
+  b.onclick = () => goTo(i);
+  dots.appendChild(b);
+});
+let shown = -1;
+function showLabel(i) {
+  if (i === shown) return;
+  shown = i;
+  label.classList.add('hide');
+  clearTimeout(showLabel.t);
+  showLabel.t = setTimeout(() => {
+    const p = PIECES[i];
+    document.getElementById('l-no').textContent = `No. ${i + 1} of ${PIECES.length}`;
+    document.getElementById('l-title').textContent = p.title;
+    document.getElementById('l-meta').textContent = p.meta;
+    document.getElementById('l-text').textContent = p.text;
+    document.getElementById('l-medium').textContent = p.medium;
+    document.getElementById('l-link').href = p.href;
+    label.classList.remove('hide');
+  }, STOP ? 0 : 260);
+  [...dots.children].forEach((d, k) => d.classList.toggle('on', k === i));
+}
+
+const maxScroll = () => document.documentElement.scrollHeight - innerHeight;
+function goTo(i) { scrollTo({ top: maxScroll() * i / (PIECES.length - 1), behavior: REDUCED ? 'auto' : 'smooth' }); }
+addEventListener('keydown', e => {
+  const cur = Math.round(progress());
+  if (e.key === 'ArrowRight' || e.key === 'ArrowDown') { e.preventDefault(); goTo(Math.min(PIECES.length - 1, cur + 1)); }
+  if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') { e.preventDefault(); goTo(Math.max(0, cur - 1)); }
+});
+
+const startPiece = Math.max(0, Math.min(PIECES.length - 1, parseInt(params.get('piece') ?? '0', 10) || 0));
+const progress = () => (STOP ? startPiece : (scrollY / Math.max(1, maxScroll())) * (PIECES.length - 1));
+if (!STOP && startPiece) requestAnimationFrame(() => scrollTo(0, maxScroll() * startPiece / (PIECES.length - 1)));
+
+const mouse = new THREE.Vector2(), mouseS = new THREE.Vector2();
+addEventListener('pointermove', e => { mouse.set(e.clientX / innerWidth * 2 - 1, e.clientY / innerHeight * 2 - 1); });
+
+// ---------- loop ----------
+let camX = progress() * SPACING;
+const timer = new THREE.Timer();
+const look = new THREE.Vector3();
+function frame() {
+  timer.update();
+  const dt = Math.min(timer.getDelta(), 0.05);
+  const t = STOP ? FROZEN_T : timer.getElapsed();
+  const prog = progress();
+  const targetX = prog * SPACING;
+  camX = STOP ? targetX : THREE.MathUtils.damp(camX, targetX, REDUCED ? 20 : 4, dt);
+  mouseS.lerp(STOP ? mouse.set(0.12, -0.05) : mouse, STOP ? 1 : 1 - Math.exp(-dt * 3));
+
+  // stand a little to the right so the piece sits left of the label card
+  const wide = camera.aspect > 1.1;
+  const offset = wide ? 0.7 : 0;
+  camera.position.set(camX + offset + mouseS.x * 0.3, 2.0 - mouseS.y * 0.15, 3.1);
+  look.set(camX + offset * 0.68 + mouseS.x * 0.08, 1.47, 0);
+  camera.lookAt(look);
+
+  key.position.set(camX - 3, 7, 6);
+  key.target.position.set(camX, 1, 0);
+
+  sculptures.forEach((s, i) => {
+    const near = 1 - Math.min(1, Math.abs(prog - i));
+    s.userData.tick?.(t, near);
+  });
+
+  const nearest = Math.round(prog);
+  if (Math.abs(prog - nearest) < 0.28) showLabel(nearest);
+  else if (shown !== -1) { shown = -1; label.classList.add('hide'); [...dots.children].forEach(d => d.classList.remove('on')); }
+
+  renderer.render(scene, camera);
+  if (!STOP) requestAnimationFrame(frame);
+}
+
+function resize() {
+  renderer.setSize(innerWidth, innerHeight);
+  camera.aspect = innerWidth / innerHeight;
+  camera.fov = camera.aspect < 1 ? 48 : 34;
+  camera.updateProjectionMatrix();
+  if (STOP) frame();
+}
+addEventListener('resize', resize);
+resize();
+if (STOP) { frame(); setTimeout(frame, 100); } else requestAnimationFrame(frame);
+</script>
+<a href="index.html" style="position:fixed;right:16px;bottom:16px;z-index:9999;font:600 13px/1 system-ui,sans-serif;padding:10px 14px;border-radius:999px;background:rgba(255,255,255,.85);color:#432818;text-decoration:none;box-shadow:0 2px 10px rgba(0,0,0,.15)">← All prototypes</a></body>
+</html>
